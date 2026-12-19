@@ -58,10 +58,13 @@ A lightweight, fully-functional Custom API Mocker built with a **.NET Core** bac
 *   `Controllers/MockController.cs`: The core API logic handling `PUT` requests to create mocks and `GET` requests to retrieve them.
 *   `Nightwatcher/`: Hidden Gateman stand-in for the Nightwatcher monitoring dashboard (see below).
     *   `NightwatcherController.cs`: The three hidden `GET` endpoints.
+    *   `NightwatcherAuthController.cs`: Hidden mock `POST login` / `GET me` endpoints for Nightwatcher auth.
     *   `NightwatcherControlController.cs`: Hidden tester control page + control API.
     *   `ControlPage.html`: Single static page (vanilla JS) for the hidden control surface.
     *   `GatemanMockService.cs`: In-memory generator registered as a DI singleton.
+    *   `NightwatcherAuthService.cs`: In-memory test users and token store (mock auth only).
     *   `NightwatcherModels.cs`: Wire-contract DTOs and route constants.
+    *   `NightwatcherAuthModels.cs`: Mock-auth request/response DTOs.
 *   `wwwroot/`: Contains the frontend assets.
     *   `index.html`: The main user interface.
     *   `style.css`: Glassmorphism styling and dark mode theme.
@@ -72,7 +75,7 @@ A lightweight, fully-functional Custom API Mocker built with a **.NET Core** bac
 
 > **Branch-only and temporary.** This lives on `feature/nightwatcher-mock` only and is meant to be removed once the real Gateman service exists. It is **not** referenced anywhere in the mocker UI (`wwwroot/` is unchanged) and is excluded from Swagger via `[ApiExplorerSettings(IgnoreApi = true)]`.
 
-These endpoints simulate **Gateman**, an appliance monitoring service, so the separate **Nightwatcher** dashboard can develop against a stable contract before the real service exists. All endpoints are `GET`, return `application/json`, and **always return a JSON array of envelopes** (one per appliance; one element when filtered).
+These endpoints simulate **Gateman**, an appliance monitoring service, so the separate **Nightwatcher** dashboard can develop against a stable contract before the real service exists. The three data endpoints are `GET`, return `application/json`, and **always return a JSON array of envelopes** (one per appliance; one element when filtered). A small mock auth API (below) lets the dashboard exercise login and the current-user call.
 
 | Endpoint | Category | Typical pull rate |
 | --- | --- | --- |
@@ -133,7 +136,42 @@ Full service names/versions and model/serial/location metadata are fixed per app
 
 ### CORS
 
-The three endpoints are decorated with `[EnableCors("Nightwatcher")]` (allow any origin, method and header) so Nightwatcher's frontend and backend can call them cross-origin during development. The existing mocker endpoints keep their original CORS behavior.
+The Nightwatcher data and auth endpoints are decorated with `[EnableCors("Nightwatcher")]` (allow any origin, method and header) so Nightwatcher's frontend and backend can call them cross-origin during development. The existing mocker endpoints keep their original CORS behavior.
+
+### Mock auth (test-only — not real security)
+
+> ⚠️ **This is a mock login, not real security.** The test passwords are public in this README, passwords are compared as plain text, tokens are random opaque strings kept in memory (not signed JWTs), there is no rate limiting, refresh, revocation or logout, and all tokens are lost on restart. Never reuse this code or these credentials outside local/mock development.
+
+Two fixed test users are built in:
+
+| Username | Password | Role |
+| --- | --- | --- |
+| `admin` | `admin123` | `admin` |
+| `viewer` | `viewer123` | `viewer` |
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/mock/nightwatcher/auth/login` | Body `{ "username": "...", "password": "..." }`. Correct credentials → `200` with `{ "token", "username", "role", "expiresAt" }`. Any wrong/missing/unknown credentials → `401` with `{ "error": "Invalid username or password." }`. |
+| `GET /api/mock/nightwatcher/auth/me` | Send `Authorization: Bearer <token>`. Valid token → `200` with `{ "username", "role", "expiresAt" }`. Missing header, wrong scheme, unknown/expired token → `401` with `{ "error": "..." }`. |
+
+* Tokens are valid for **8 hours** from login (`expiresAt` is UTC ISO-8601). Expired tokens are rejected by `/me`.
+* Username matching is exact (case-sensitive).
+* Like the rest of this mock, the auth endpoints are hidden from the mocker UI, excluded from Swagger via `[ApiExplorerSettings(IgnoreApi = true)]`, use the same `Nightwatcher` CORS policy, and reset completely when the app restarts.
+
+```bash
+# Login
+curl -X POST http://localhost:5000/api/mock/nightwatcher/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{ "username": "admin", "password": "admin123" }'
+# → 200
+# { "token": "<opaque token>", "username": "admin", "role": "admin", "expiresAt": "2026-12-20T06:00:00Z" }
+
+# Current user
+curl http://localhost:5000/api/mock/nightwatcher/auth/me \
+  -H "Authorization: Bearer <opaque token>"
+# → 200
+# { "username": "admin", "role": "admin", "expiresAt": "2026-12-20T06:00:00Z" }
+```
 
 ### Example responses (full shape, trimmed to one appliance via `?applianceId=`)
 
@@ -299,4 +337,4 @@ Mutation endpoints and `/api/state` return the updated snapshot (`appliances[]` 
 
 ### Removing this mock
 
-Delete `MochApi/Nightwatcher/` (including `ControlPage.html`) and `MochApi.Tests/`, revert the `Program.cs` changes (singleton registration, `"Nightwatcher"` CORS policy, `public partial class Program`), the `ControlPage.html` content item in `MochApi.csproj`, the `MochApi.slnx` entry and this README section. Nothing else in the app depends on it.
+Delete `MochApi/Nightwatcher/` (including `ControlPage.html`) and `MochApi.Tests/`, revert the `Program.cs` changes (service registrations, `"Nightwatcher"` CORS policy, `public partial class Program`), the `ControlPage.html` content item in `MochApi.csproj`, the `MochApi.slnx` entry and this README section. Nothing else in the app depends on it.
