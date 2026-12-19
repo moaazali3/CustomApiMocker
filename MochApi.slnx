@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="MochApi/MochApi.csproj" />
+  <Project Path="MochApi.Tests/MochApi.Tests.csproj" />
 </Solution>
