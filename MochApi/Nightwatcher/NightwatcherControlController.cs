@@ -21,7 +21,7 @@ public class NightwatcherControlController : ControllerBase
         _environment = environment;
     }
 
-    /// <summary>GET /nw-control-9f3a7c — the single static control page.</summary>
+    /// <summary>GET /nw-control-9f3a7c — the single static control page with AGENTS.md rendered as its API Reference.</summary>
     [HttpGet]
     public IActionResult GetPage()
     {
@@ -31,8 +31,9 @@ public class NightwatcherControlController : ControllerBase
             return NotFound(new { error = "Control page file is missing." });
         }
 
+        var page = NightwatcherApiReference.RenderPage(System.IO.File.ReadAllText(pagePath));
         Response.Headers.CacheControl = "no-store";
-        return PhysicalFile(pagePath, "text/html; charset=utf-8");
+        return Content(page, "text/html; charset=utf-8");
     }
 
     [HttpGet("api/state")]

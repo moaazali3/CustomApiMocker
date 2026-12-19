@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using MochApi.Nightwatcher;
 
 namespace MochApi.Tests;
 
@@ -137,6 +138,108 @@ public class NightwatcherControlTests : IClassFixture<WebApplicationFactory<Prog
         {
             Assert.Contains(other, html);
         }
+    }
+
+    [Fact]
+    public async Task Control_page_renders_the_API_reference_from_the_embedded_AGENTS_md_source()
+    {
+        using var response = await _client.GetAsync(ControlBase);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+
+        var agentsPath = FindRepoFile("AGENTS.md");
+        var onDisk = (await File.ReadAllTextAsync(agentsPath))
+            .Replace("\r\n", "\n").Replace('\r', '\n').Trim() + "\n";
+
+        // The embedded copy must be the repository AGENTS.md, and the served page must contain its rendering.
+        Assert.Equal(onDisk, NightwatcherApiReference.Markdown);
+        Assert.Contains(NightwatcherApiReference.RenderHtml(), html);
+        Assert.DoesNotContain(NightwatcherApiReference.PageMarker, html);
+
+        Assert.Contains("<h2 id=\"apiReferenceTitle\">API Reference</h2>", html);
+        Assert.Contains("<div id=\"apiReferenceBody\" class=\"api-ref-body\">", html);
+        foreach (var marker in new[]
+                 {
+                     "<pre><code", "<table class=\"ref-table\">", "<blockquote>", "<code>Authorization: Bearer",
+                     "<h3>Backend-facing: Gateman data feed</h3>",
+                     "<h3>Frontend-facing: mock auth</h3>",
+                     "<h3>Hidden tester control page</h3>",
+                     "<h3>Example responses</h3>",
+                     "<h2>Rules for working in this repository</h2>",
+                     "<h2>How to extend</h2>",
+                     "<h2>Removing the Nightwatcher mock</h2>",
+                 })
+        {
+            Assert.Contains(marker, html);
+        }
+    }
+
+    [Fact]
+    public void AGENTS_md_documents_every_wire_field_and_nightwatcher_route()
+    {
+        var agents = NightwatcherApiReference.Markdown;
+
+        foreach (var field in new[]
+                 {
+                     "category", "applianceId", "timestamp", "data", "appliance", "resources", "services",
+                     "name", "model", "serialNumber", "firmwareVersion", "location", "status", "lastSeenAt",
+                     "cpuPercent", "memoryPercent", "diskPercent", "temperatureCelsius", "uptimeSeconds",
+                     "version", "lastRestartAt", "securityEvents", "decisionStats", "networkStats",
+                     "eventId", "type", "severity", "message", "sourceIp", "occurredAt",
+                     "allowedCount", "blockedCount", "flaggedCount", "periodStart", "periodEnd",
+                     "bytesIn", "bytesOut", "packetsIn", "packetsOut", "activeConnections",
+                     "sessionStats", "activeSessions", "totalSessionsToday", "averageSessionDurationSeconds", "failedLoginAttempts",
+                     "token", "username", "role", "expiresAt",
+                     "defaultPersonality", "scenarioOverride", "effectiveState", "services", "defaultStatus",
+                     "effectiveStatus", "overrideStatus", "cpuOverride", "memoryOverride", "currentCpu", "currentMemory",
+                     "securityEventCount", "injectedEvent", "appliances", "generatedAt",
+                 })
+        {
+            Assert.Contains(field, agents);
+        }
+
+        foreach (var route in new[]
+                 {
+                     "GET /api/mock/nightwatcher/critical", "GET /api/mock/nightwatcher/medium", "GET /api/mock/nightwatcher/normal",
+                     "POST /api/mock/nightwatcher/auth/login", "GET /api/mock/nightwatcher/auth/me",
+                     "GET /nw-control-9f3a7c", "GET /nw-control-9f3a7c/api/state",
+                     "POST /nw-control-9f3a7c/api/appliances/{applianceId}/scenario",
+                     "POST /nw-control-9f3a7c/api/appliances/{applianceId}/services/{serviceName}/override",
+                     "POST /nw-control-9f3a7c/api/appliances/{applianceId}/resources",
+                     "POST /nw-control-9f3a7c/api/appliances/{applianceId}/events",
+                     "POST /nw-control-9f3a7c/api/reset",
+                 })
+        {
+            Assert.Contains(route, agents);
+        }
+
+        foreach (var fact in new[]
+                 {
+                     "admin123", "viewer123", "8 hours", "not real security", "appliance-a", "appliance-b", "appliance-c",
+                     "Unknown scenario", "Appliance '<id>' not found.", "Invalid username or password.",
+                     "Authorization: Bearer", "feature/nightwatcher-mock", "main", "dotnet test MochApi.slnx",
+                     "in-memory", "nightwatcher", "Removing the Nightwatcher mock",
+                 })
+        {
+            Assert.Contains(fact, agents);
+        }
+    }
+
+    private static string FindRepoFile(string fileName)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, fileName);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new FileNotFoundException($"{fileName} was not found above {AppContext.BaseDirectory}.");
     }
 
     [Fact]

@@ -55,12 +55,14 @@ A lightweight, fully-functional Custom API Mocker built with a **.NET Core** bac
 
 ## 📂 Project Structure
 
+*   `AGENTS.md`: Agent/developer reference for the mocker and the hidden Nightwatcher mock. It is embedded into `MochApi.dll` and rendered as the hidden control page's **API Reference** section, so the page and this file stay in sync.
 *   `Controllers/MockController.cs`: The core API logic handling `PUT` requests to create mocks and `GET` requests to retrieve them.
 *   `Nightwatcher/`: Hidden Gateman stand-in for the Nightwatcher monitoring dashboard (see below).
     *   `NightwatcherController.cs`: The three hidden `GET` endpoints.
     *   `NightwatcherAuthController.cs`: Hidden mock `POST login` / `GET me` endpoints for Nightwatcher auth.
     *   `NightwatcherControlController.cs`: Hidden tester control page + control API.
     *   `ControlPage.html`: Single static page (vanilla JS) for the hidden control surface.
+    *   `NightwatcherApiReference.cs`: Embeds `AGENTS.md` and renders it to HTML for the control page's API Reference.
     *   `GatemanMockService.cs`: In-memory generator registered as a DI singleton.
     *   `NightwatcherAuthService.cs`: In-memory test users and token store (mock auth only).
     *   `NightwatcherModels.cs`: Wire-contract DTOs and route constants.
@@ -128,7 +130,7 @@ Full service names/versions and model/serial/location metadata are fixed per app
 * Everything is **in-memory only** (no database, no persistence); all state resets when the app restarts, which is expected for this mock.
 * Each appliance keeps its own counters, updated on every `medium` / `normal` poll that includes it:
   * `decisionStats.allowedCount`, `blockedCount`, `flaggedCount` and `sessionStats.totalSessionsToday` only ever increase, and reset at **00:00 UTC** (`decisionStats.periodStart` is that UTC midnight, `periodEnd` is the envelope timestamp).
-  * `networkStats.bytesIn`, `bytesOut`, `packetsIn`, `packetsOut` only ever increase for the lifetime of the process.
+  * `networkStats.bytesIn`, `bytesOut`, `packetsIn`, `packetsOut` only ever increase for the lifetime of the process (and return to 0 on **Reset all** or restart).
   * `activeConnections`, `activeSessions`, `failedLoginAttempts` and `averageSessionDurationSeconds` are gauges: they drift within personality ranges.
 * `securityEvents` is a rolling buffer of the **20 most recent** events per appliance, newest first (`occurredAt` descending). Fewer than 20 are returned until enough events have occurred. Items are never dropped except by the 20-item cap.
 * All timestamps are UTC ISO-8601 with a `Z` suffix. `services[].lastRestartAt` is fixed for the life of the process; `uptimeSeconds` increases in real time from a simulated boot time.
@@ -302,7 +304,7 @@ curl http://localhost:5000/api/mock/nightwatcher/auth/me \
 
 ### Hidden tester control page (`/nw-control-9f3a7c`)
 
-A single static HTML page (vanilla JS, no external assets) for driving the mock state while testing. It is **not linked** from the mocker UI, its scripts, or Swagger — the path is documented only here. The page itself is unauthenticated and only controls mock data; the mock auth endpoints below are listed in its **API reference** section with the test users and a try-it form. There is no real security anywhere in this mock.
+A single static HTML page (vanilla JS, no external assets) for driving the mock state while testing. It is **not linked** from the mocker UI, its scripts, or Swagger — the path is documented only here and in `AGENTS.md`. The page itself is unauthenticated and mock-only; its **API Reference** section renders `AGENTS.md` in full, followed by a **Try it** form for the mock auth endpoints. There is no real security anywhere in this mock.
 
 - **Page:** `GET /nw-control-9f3a7c`
 - **Control API:** everything lives under that same hidden base path.
@@ -321,7 +323,7 @@ Changes made here are **persistent** (not per-request): they apply to the next p
 
 **Live JSON preview:** the page calls the real mock endpoint and pretty-prints the exact current response. Choose `critical` / `medium` / `normal` and all appliances or a single one; the full URL being previewed (`origin + /api/mock/nightwatcher/<category>[?applianceId=...]`) is shown above the JSON with its own **Copy URL** button. The preview auto-refreshes every 3 seconds while the tab is visible (can be toggled off), and also has **Refresh now** and **Copy JSON** buttons. Previewing counts as a real poll: `medium`/`normal` previews advance counters and `critical` previews move resource values, exactly as Nightwatcher's polling would.
 
-**API reference & auth try-it:** the same page has an **API reference** section that lists the two mock auth endpoints (`POST /api/mock/nightwatcher/auth/login`, `GET /api/mock/nightwatcher/auth/me`), the fixed test users, and the other hidden mock/control endpoints. Its **Try it** form fills a test user and calls the real auth endpoints from the browser, showing the HTTP status and JSON body for login and `/auth/me`; the token is kept only in page memory. See the mock auth warning above — it is not real security.
+**API Reference & auth try-it:** the same page has an **API Reference** section that renders the full `AGENTS.md` reference (backend-facing data endpoints, frontend-facing mock auth, query parameters, fields, scenario/counter behavior, example responses, test users, control-page usage and removal notes). `AGENTS.md` is embedded into the app at build time and rendered on each page request, so the in-page reference cannot drift from the repository document. Its **Try it** form fills a test user and calls the real auth endpoints from the browser, showing the HTTP status and JSON body for login and `/auth/me`; the token is kept only in page memory. See the mock auth warning above — it is not real security.
 
 Control API reference (JSON in, JSON out; all paths below are prefixed with `/nw-control-9f3a7c`):
 
@@ -339,4 +341,4 @@ Mutation endpoints and `/api/state` return the updated snapshot (`appliances[]` 
 
 ### Removing this mock
 
-Delete `MochApi/Nightwatcher/` (including `ControlPage.html`) and `MochApi.Tests/`, revert the `Program.cs` changes (service registrations, `"Nightwatcher"` CORS policy, `public partial class Program`), the `ControlPage.html` content item in `MochApi.csproj`, the `MochApi.slnx` entry and this README section. Nothing else in the app depends on it.
+Delete `MochApi/Nightwatcher/` (including `ControlPage.html` and `NightwatcherApiReference.cs`) and `MochApi.Tests/`, revert the `Program.cs` changes (service registrations, `"Nightwatcher"` CORS policy, `public partial class Program`), remove the `ControlPage.html` content item and the `AGENTS.md` embedded-resource item from `MochApi.csproj`, remove the `MochApi.slnx` test entry and the Nightwatcher section from this README, and delete or trim `AGENTS.md`. Nothing else in the app depends on it.

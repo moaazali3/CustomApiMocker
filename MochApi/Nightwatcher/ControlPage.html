@@ -307,6 +307,61 @@
   .auth-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
   .auth-results > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   pre.json.auth-result { min-height: 120px; max-height: 280px; }
+
+  /* ---------- rendered AGENTS.md (API Reference) ---------- */
+
+  .api-ref-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding-top: 14px;
+  }
+  .api-ref-body h1 { margin: 0; font-size: 1.3rem; line-height: 1.3; }
+  .api-ref-body h2 { margin: 12px 0 0; padding-top: 12px; font-size: 1.12rem; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+  .api-ref-body h3 { margin: 8px 0 0; font-size: 0.98rem; }
+  .api-ref-body h4 { margin: 6px 0 0; font-size: 0.86rem; color: var(--muted); }
+  .api-ref-body p { margin: 0; font-size: 0.88rem; line-height: 1.55; color: #dbe4ff; }
+  .api-ref-body ul, .api-ref-body ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 5px; font-size: 0.88rem; color: #dbe4ff; }
+  .api-ref-body li { line-height: 1.5; }
+  .api-ref-body code {
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 0.8rem;
+    background: rgba(255, 255, 255, 0.07);
+    padding: 1px 5px;
+    border-radius: 5px;
+    color: #dbeafe;
+    overflow-wrap: anywhere;
+  }
+  .api-ref-body pre {
+    margin: 0;
+    padding: 12px 14px;
+    overflow: auto;
+    max-height: 440px;
+    background: rgba(4, 8, 20, 0.82);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 0.79rem;
+    line-height: 1.5;
+    color: #d7e3ff;
+    tab-size: 2;
+  }
+  .api-ref-body pre code { background: transparent; padding: 0; border-radius: 0; color: inherit; overflow-wrap: normal; white-space: pre; font-size: inherit; }
+  .api-ref-body blockquote {
+    margin: 0;
+    padding: 10px 12px;
+    border-left: 3px solid var(--amber);
+    background: rgba(251, 191, 36, 0.08);
+    border-radius: 0 10px 10px 0;
+  }
+  .api-ref-body blockquote p { color: #fde68a; }
+  .api-ref-body hr { width: 100%; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.1); margin: 4px 0; }
+  .api-ref-body table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+  .api-ref-body th, .api-ref-body td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+  .api-ref-body th { color: var(--muted); font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; white-space: nowrap; }
+  .api-ref-body td { line-height: 1.45; }
 </style>
 </head>
 <body>
@@ -368,60 +423,12 @@
 
     <section class="panel api-ref" id="apiReference" aria-labelledby="apiReferenceTitle">
       <div class="preview-head">
-        <h2 id="apiReferenceTitle">API reference</h2>
-        <span class="hint">Mock only — not real security</span>
-      </div>
-
-      <h3>Mock auth (Nightwatcher frontend)</h3>
-      <p class="hint">
-        Test-only login for the Nightwatcher frontend. Tokens are random, kept in memory, valid for 8 hours
-        and reset when the app restarts. Passwords are plain-text test fixtures — not real security, never reuse
-        this outside the mock. Hidden from the mocker UI and excluded from Swagger.
-      </p>
-
-      <div class="table-wrap">
-        <table class="ref-table">
-          <thead>
-            <tr><th>Method</th><th>Path</th><th>Request</th><th>Responses</th></tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><span class="method post">POST</span></td>
-              <td><code>/api/mock/nightwatcher/auth/login</code></td>
-              <td><code>{ "username": "...", "password": "..." }</code></td>
-              <td>
-                <code>200</code> <code>{ token, username, role, expiresAt }</code><br>
-                <code>401</code> <code>{ "error": "Invalid username or password." }</code>
-              </td>
-            </tr>
-            <tr>
-              <td><span class="method get">GET</span></td>
-              <td><code>/api/mock/nightwatcher/auth/me</code></td>
-              <td><code>Authorization: Bearer &lt;token&gt;</code></td>
-              <td>
-                <code>200</code> <code>{ username, role, expiresAt }</code><br>
-                <code>401</code> <code>{ "error": "..." }</code> when the token is missing, invalid or expired
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div>
-        <div class="block-label">Test users <span class="hint">fixed credentials for this mock</span></div>
-        <div class="table-wrap">
-          <table class="ref-table ref-users">
-            <thead><tr><th>Username</th><th>Password</th><th>Role</th></tr></thead>
-            <tbody>
-              <tr><td><code>admin</code></td><td><code>admin123</code></td><td><span class="badge badge-admin">admin</span></td></tr>
-              <tr><td><code>viewer</code></td><td><code>viewer123</code></td><td><span class="badge badge-viewer">viewer</span></td></tr>
-            </tbody>
-          </table>
-        </div>
+        <h2 id="apiReferenceTitle">API Reference</h2>
+        <span class="hint">API reference rendered from AGENTS.md · mock only — not real security</span>
       </div>
 
       <div class="auth-try">
-        <div class="block-label">Try it <span class="hint">calls the real mock auth endpoints</span></div>
+        <div class="block-label">Try mock auth <span class="hint">calls the real mock auth endpoints</span></div>
         <div class="inline-form">
           <label>Username
             <input type="text" id="authUsername" autocomplete="off" spellcheck="false" placeholder="admin">
@@ -451,24 +458,8 @@
         </div>
       </div>
 
-      <h3>Other hidden endpoints</h3>
-      <div class="table-wrap">
-        <table class="ref-table">
-          <thead>
-            <tr><th>Method</th><th>Path</th><th>Purpose</th></tr>
-          </thead>
-          <tbody>
-            <tr><td><span class="method get">GET</span></td><td><code>/api/mock/nightwatcher/critical</code></td><td>Critical appliance envelopes (<code>?applianceId=</code>, <code>?scenario=healthy|degraded|down</code>).</td></tr>
-            <tr><td><span class="method get">GET</span></td><td><code>/api/mock/nightwatcher/medium</code></td><td>Medium-security appliance envelopes, same query parameters.</td></tr>
-            <tr><td><span class="method get">GET</span></td><td><code>/api/mock/nightwatcher/normal</code></td><td>Normal session-stats envelopes, same query parameters.</td></tr>
-            <tr><td><span class="method get">GET</span></td><td><code>/nw-control-9f3a7c/api/state</code></td><td>Current control snapshot (appliances + overrides).</td></tr>
-            <tr><td><span class="method post">POST</span></td><td><code>/nw-control-9f3a7c/api/appliances/{applianceId}/scenario</code></td><td><code>{ "scenario": "healthy" | "degraded" | "down" | "default" }</code></td></tr>
-            <tr><td><span class="method post">POST</span></td><td><code>/nw-control-9f3a7c/api/appliances/{applianceId}/services/{serviceName}/override</code></td><td><code>{ "status": "down" | "running" | "default" }</code></td></tr>
-            <tr><td><span class="method post">POST</span></td><td><code>/nw-control-9f3a7c/api/appliances/{applianceId}/resources</code></td><td><code>{ "cpuPercent": number | null, "memoryPercent": number | null }</code></td></tr>
-            <tr><td><span class="method post">POST</span></td><td><code>/nw-control-9f3a7c/api/appliances/{applianceId}/events</code></td><td><code>{ "severity": "low" | "medium" | "high" }</code></td></tr>
-            <tr><td><span class="method post">POST</span></td><td><code>/nw-control-9f3a7c/api/reset</code></td><td><code>{}</code> — reset every appliance to defaults.</td></tr>
-          </tbody>
-        </table>
+      <div id="apiReferenceBody" class="api-ref-body">
+        <!-- API_REFERENCE -->
       </div>
     </section>
   </main>

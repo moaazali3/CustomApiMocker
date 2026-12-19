@@ -15,6 +15,8 @@
   <ItemGroup>
     <!-- Static page for the hidden Nightwatcher tester control surface (served only by NightwatcherControlController). -->
     <Content Include="Nightwatcher\ControlPage.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Single source for the API Reference rendered into the hidden control page. -->
+    <EmbeddedResource Include="..\AGENTS.md" LogicalName="MochApi.Agents.md" />
   </ItemGroup>
 
 </Project>
