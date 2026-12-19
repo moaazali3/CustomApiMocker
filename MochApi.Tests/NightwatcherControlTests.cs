@@ -104,6 +104,42 @@ public class NightwatcherControlTests : IClassFixture<WebApplicationFactory<Prog
     }
 
     [Fact]
+    public async Task Control_page_api_reference_lists_mock_auth_endpoints_test_users_and_try_it_controls()
+    {
+        using var response = await _client.GetAsync(ControlBase);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+
+        foreach (var marker in new[]
+                 {
+                     "API reference",
+                     "/api/mock/nightwatcher/auth/login",
+                     "/api/mock/nightwatcher/auth/me",
+                     "Authorization: Bearer",
+                     "admin123", "viewer123",
+                     "not real security", "8 hours",
+                     "Test users",
+                     "id=\"authUsername\"", "id=\"authPassword\"",
+                     "id=\"useAdminBtn\"", "id=\"useViewerBtn\"",
+                     "id=\"authLoginBtn\"", "id=\"authMeBtn\"", "id=\"authClearBtn\"",
+                     "id=\"authTokenValue\"", "id=\"authLoginResult\"", "id=\"authMeResult\"",
+                     "calls the real mock auth endpoints",
+                 })
+        {
+            Assert.Contains(marker, html);
+        }
+
+        // The try-it controls must call the real hidden mock auth routes, not the control API.
+        Assert.Contains("'/api/mock/nightwatcher/auth'", html);
+
+        // The reference also keeps the existing data/control endpoints discoverable.
+        foreach (var other in new[] { "/api/mock/nightwatcher/critical", "/nw-control-9f3a7c/api/state", "/nw-control-9f3a7c/api/reset" })
+        {
+            Assert.Contains(other, html);
+        }
+    }
+
+    [Fact]
     public async Task State_endpoint_lists_appliances_with_services_and_control_fields()
     {
         await ResetAsync();

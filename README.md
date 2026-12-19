@@ -302,7 +302,7 @@ curl http://localhost:5000/api/mock/nightwatcher/auth/me \
 
 ### Hidden tester control page (`/nw-control-9f3a7c`)
 
-A single static HTML page (vanilla JS, no external assets) for driving the mock state while testing. It is **not linked** from the mocker UI, its scripts, or Swagger — the path is documented only here. There is no auth; it only controls mock data.
+A single static HTML page (vanilla JS, no external assets) for driving the mock state while testing. It is **not linked** from the mocker UI, its scripts, or Swagger — the path is documented only here. The page itself is unauthenticated and only controls mock data; the mock auth endpoints below are listed in its **API reference** section with the test users and a try-it form. There is no real security anywhere in this mock.
 
 - **Page:** `GET /nw-control-9f3a7c`
 - **Control API:** everything lives under that same hidden base path.
@@ -320,6 +320,8 @@ Changes made here are **persistent** (not per-request): they apply to the next p
 **Override precedence** (highest first): forced single-service override → `?scenario=` request parameter → persisted appliance scenario override → built-in personality. CPU/memory pins replace the generated values regardless of scenario. `?applianceId=` filtering works unchanged alongside overrides.
 
 **Live JSON preview:** the page calls the real mock endpoint and pretty-prints the exact current response. Choose `critical` / `medium` / `normal` and all appliances or a single one; the full URL being previewed (`origin + /api/mock/nightwatcher/<category>[?applianceId=...]`) is shown above the JSON with its own **Copy URL** button. The preview auto-refreshes every 3 seconds while the tab is visible (can be toggled off), and also has **Refresh now** and **Copy JSON** buttons. Previewing counts as a real poll: `medium`/`normal` previews advance counters and `critical` previews move resource values, exactly as Nightwatcher's polling would.
+
+**API reference & auth try-it:** the same page has an **API reference** section that lists the two mock auth endpoints (`POST /api/mock/nightwatcher/auth/login`, `GET /api/mock/nightwatcher/auth/me`), the fixed test users, and the other hidden mock/control endpoints. Its **Try it** form fills a test user and calls the real auth endpoints from the browser, showing the HTTP status and JSON body for login and `/auth/me`; the token is kept only in page memory. See the mock auth warning above — it is not real security.
 
 Control API reference (JSON in, JSON out; all paths below are prefixed with `/nw-control-9f3a7c`):
 

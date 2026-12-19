@@ -141,13 +141,14 @@
   .btn.danger:hover { background: rgba(248, 113, 113, 0.3); }
   .btn.ghost { background: transparent; }
 
-  select, input[type="number"] {
+  select, input[type="number"], input[type="text"] {
     background: rgba(9, 13, 28, 0.7);
     border: 1px solid var(--border);
     border-radius: 9px;
     padding: 6px 8px;
     min-width: 0;
   }
+  input[type="text"] { width: 140px; }
   input[type="number"] { width: 92px; }
   select:focus, input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
@@ -232,6 +233,80 @@
   }
 
   .empty { color: var(--muted); padding: 18px; text-align: center; font-size: 0.88rem; }
+
+  /* ---------- API reference ---------- */
+
+  .api-ref { display: flex; flex-direction: column; gap: 14px; margin-top: 20px; }
+  .api-ref h3 { margin: 6px 0 0; }
+  .table-wrap { overflow-x: auto; }
+  .ref-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+  .ref-table th, .ref-table td {
+    text-align: left;
+    vertical-align: top;
+    padding: 8px 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .ref-table th {
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+  .ref-table code {
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 0.8rem;
+    background: rgba(255, 255, 255, 0.07);
+    padding: 1px 6px;
+    border-radius: 6px;
+    color: #dbeafe;
+    overflow-wrap: anywhere;
+  }
+  .ref-users { max-width: 460px; }
+  .method {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .method.post { background: rgba(110, 168, 254, 0.18); color: #cfe0ff; border-color: rgba(110, 168, 254, 0.5); }
+  .method.get { background: rgba(52, 211, 153, 0.16); color: #a7f3d0; border-color: rgba(52, 211, 153, 0.4); }
+  .badge-admin { background: rgba(110, 168, 254, 0.18); color: #cfe0ff; border-color: rgba(110, 168, 254, 0.5); }
+  .badge-viewer { background: rgba(147, 197, 253, 0.16); color: #bfdbfe; border-color: rgba(147, 197, 253, 0.4); }
+
+  .auth-try {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    padding-top: 12px;
+  }
+  .auth-token-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(9, 13, 28, 0.7);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+  }
+  #authTokenValue {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    white-space: nowrap;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 0.8rem;
+    color: #dbeafe;
+  }
+  .auth-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+  .auth-results > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  pre.json.auth-result { min-height: 120px; max-height: 280px; }
 </style>
 </head>
 <body>
@@ -289,6 +364,112 @@
       </div>
 
       <pre id="previewJson" class="json" tabindex="0">Loading…</pre>
+    </section>
+
+    <section class="panel api-ref" id="apiReference" aria-labelledby="apiReferenceTitle">
+      <div class="preview-head">
+        <h2 id="apiReferenceTitle">API reference</h2>
+        <span class="hint">Mock only — not real security</span>
+      </div>
+
+      <h3>Mock auth (Nightwatcher frontend)</h3>
+      <p class="hint">
+        Test-only login for the Nightwatcher frontend. Tokens are random, kept in memory, valid for 8 hours
+        and reset when the app restarts. Passwords are plain-text test fixtures — not real security, never reuse
+        this outside the mock. Hidden from the mocker UI and excluded from Swagger.
+      </p>
+
+      <div class="table-wrap">
+        <table class="ref-table">
+          <thead>
+            <tr><th>Method</th><th>Path</th><th>Request</th><th>Responses</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="method post">POST</span></td>
+              <td><code>/api/mock/nightwatcher/auth/login</code></td>
+              <td><code>{ "username": "...", "password": "..." }</code></td>
+              <td>
+                <code>200</code> <code>{ token, username, role, expiresAt }</code><br>
+                <code>401</code> <code>{ "error": "Invalid username or password." }</code>
+              </td>
+            </tr>
+            <tr>
+              <td><span class="method get">GET</span></td>
+              <td><code>/api/mock/nightwatcher/auth/me</code></td>
+              <td><code>Authorization: Bearer &lt;token&gt;</code></td>
+              <td>
+                <code>200</code> <code>{ username, role, expiresAt }</code><br>
+                <code>401</code> <code>{ "error": "..." }</code> when the token is missing, invalid or expired
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div>
+        <div class="block-label">Test users <span class="hint">fixed credentials for this mock</span></div>
+        <div class="table-wrap">
+          <table class="ref-table ref-users">
+            <thead><tr><th>Username</th><th>Password</th><th>Role</th></tr></thead>
+            <tbody>
+              <tr><td><code>admin</code></td><td><code>admin123</code></td><td><span class="badge badge-admin">admin</span></td></tr>
+              <tr><td><code>viewer</code></td><td><code>viewer123</code></td><td><span class="badge badge-viewer">viewer</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="auth-try">
+        <div class="block-label">Try it <span class="hint">calls the real mock auth endpoints</span></div>
+        <div class="inline-form">
+          <label>Username
+            <input type="text" id="authUsername" autocomplete="off" spellcheck="false" placeholder="admin">
+          </label>
+          <label>Password
+            <input type="text" id="authPassword" autocomplete="off" spellcheck="false" placeholder="admin123">
+          </label>
+          <button type="button" class="btn tiny" id="useAdminBtn">Use admin</button>
+          <button type="button" class="btn tiny" id="useViewerBtn">Use viewer</button>
+          <button type="button" class="btn small" id="authLoginBtn">Login</button>
+          <button type="button" class="btn small" id="authMeBtn">Call /auth/me</button>
+          <button type="button" class="btn small ghost" id="authClearBtn">Clear token</button>
+        </div>
+        <div class="auth-token-row">
+          <span class="url-label">TOKEN</span>
+          <code id="authTokenValue">(none — Login first)</code>
+        </div>
+        <div class="auth-results">
+          <div>
+            <div class="block-label">POST /api/mock/nightwatcher/auth/login</div>
+            <pre id="authLoginResult" class="json auth-result" tabindex="0">Not called yet.</pre>
+          </div>
+          <div>
+            <div class="block-label">GET /api/mock/nightwatcher/auth/me</div>
+            <pre id="authMeResult" class="json auth-result" tabindex="0">Not called yet.</pre>
+          </div>
+        </div>
+      </div>
+
+      <h3>Other hidden endpoints</h3>
+      <div class="table-wrap">
+        <table class="ref-table">
+          <thead>
+            <tr><th>Method</th><th>Path</th><th>Purpose</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/mock/nightwatcher/critical</code></td><td>Critical appliance envelopes (<code>?applianceId=</code>, <code>?scenario=healthy|degraded|down</code>).</td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/mock/nightwatcher/medium</code></td><td>Medium-security appliance envelopes, same query parameters.</td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/mock/nightwatcher/normal</code></td><td>Normal session-stats envelopes, same query parameters.</td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/nw-control-9f3a7c/api/state</code></td><td>Current control snapshot (appliances + overrides).</td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/nw-control-9f3a7c/api/appliances/{applianceId}/scenario</code></td><td><code>{ "scenario": "healthy" | "degraded" | "down" | "default" }</code></td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/nw-control-9f3a7c/api/appliances/{applianceId}/services/{serviceName}/override</code></td><td><code>{ "status": "down" | "running" | "default" }</code></td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/nw-control-9f3a7c/api/appliances/{applianceId}/resources</code></td><td><code>{ "cpuPercent": number | null, "memoryPercent": number | null }</code></td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/nw-control-9f3a7c/api/appliances/{applianceId}/events</code></td><td><code>{ "severity": "low" | "medium" | "high" }</code></td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/nw-control-9f3a7c/api/reset</code></td><td><code>{}</code> — reset every appliance to defaults.</td></tr>
+          </tbody>
+        </table>
+      </div>
     </section>
   </main>
 </div>
@@ -634,6 +815,98 @@
 
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden && $('autoRefresh').checked) refreshPreview('auto');
+  });
+
+  // ------------------------------------------------------------------ API reference: mock auth try-it
+
+  var authToken = '';
+
+  function setAuthToken(token) {
+    authToken = token || '';
+    $('authTokenValue').textContent = authToken || '(none — Login first)';
+  }
+
+  async function callAuth(method, path, headers, body, targetId) {
+    var target = $(targetId);
+    target.textContent = 'Requesting…';
+    try {
+      var response = await fetch(location.origin + '/api/mock/nightwatcher/auth' + path, {
+        method: method,
+        cache: 'no-store',
+        headers: Object.assign({ 'Accept': 'application/json' }, headers || {}),
+        body: body
+      });
+      var text = await response.text();
+      var pretty = text;
+      try { pretty = JSON.stringify(JSON.parse(text), null, 2); } catch (_) { /* keep raw */ }
+      target.textContent = 'HTTP ' + response.status + ' ' + response.statusText + '\n' + pretty;
+      return { ok: response.ok, status: response.status, text: text };
+    } catch (err) {
+      target.textContent = 'Request failed: ' + (err.message || String(err));
+      return null;
+    }
+  }
+
+  $('useAdminBtn').addEventListener('click', function () {
+    $('authUsername').value = 'admin';
+    $('authPassword').value = 'admin123';
+  });
+
+  $('useViewerBtn').addEventListener('click', function () {
+    $('authUsername').value = 'viewer';
+    $('authPassword').value = 'viewer123';
+  });
+
+  $('authClearBtn').addEventListener('click', function () {
+    setAuthToken('');
+    $('authMeResult').textContent = 'Not called yet.';
+  });
+
+  $('authLoginBtn').addEventListener('click', async function () {
+    var button = $('authLoginBtn');
+    button.disabled = true;
+    try {
+      var result = await callAuth(
+        'POST',
+        '/login',
+        { 'Content-Type': 'application/json' },
+        JSON.stringify({
+          username: $('authUsername').value.trim(),
+          password: $('authPassword').value
+        }),
+        'authLoginResult'
+      );
+      if (result && result.ok) {
+        try {
+          var parsed = JSON.parse(result.text);
+          if (parsed && parsed.token) {
+            setAuthToken(parsed.token);
+            toast('Logged in as ' + parsed.username + ' (' + parsed.role + ')');
+          }
+        } catch (_) { /* response already shown */ }
+      } else if (result) {
+        toast('Login failed (' + result.status + ')', true);
+      }
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $('authMeBtn').addEventListener('click', async function () {
+    var button = $('authMeBtn');
+    button.disabled = true;
+    try {
+      var headers = {};
+      if (authToken) headers['Authorization'] = 'Bearer ' + authToken;
+      var result = await callAuth('GET', '/me', headers, undefined, 'authMeResult');
+      if (result) {
+        toast(result.ok
+          ? '/auth/me returned the current user'
+          : '/auth/me rejected the request (' + result.status + ')', !result.ok);
+      }
+    } finally {
+      button.disabled = false;
+    }
   });
 
   // ------------------------------------------------------------------ start
