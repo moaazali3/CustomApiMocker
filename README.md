@@ -58,8 +58,10 @@ A lightweight, fully-functional Custom API Mocker built with a **.NET Core** bac
 *   `Controllers/MockController.cs`: The core API logic handling `PUT` requests to create mocks and `GET` requests to retrieve them.
 *   `Nightwatcher/`: Hidden Gateman stand-in for the Nightwatcher monitoring dashboard (see below).
     *   `NightwatcherController.cs`: The three hidden `GET` endpoints.
+    *   `NightwatcherControlController.cs`: Hidden tester control page + control API.
+    *   `ControlPage.html`: Single static page (vanilla JS) for the hidden control surface.
     *   `GatemanMockService.cs`: In-memory generator registered as a DI singleton.
-    *   `NightwatcherModels.cs`: Wire-contract DTOs.
+    *   `NightwatcherModels.cs`: Wire-contract DTOs and route constants.
 *   `wwwroot/`: Contains the frontend assets.
     *   `index.html`: The main user interface.
     *   `style.css`: Glassmorphism styling and dark mode theme.
@@ -94,7 +96,7 @@ These endpoints simulate **Gateman**, an appliance monitoring service, so the se
 | Parameter | Values | Behavior |
 | --- | --- | --- |
 | `applianceId` | `appliance-a`, `appliance-b`, `appliance-c` (case-insensitive) | Returns the array with only that appliance. Unknown id → `404` with `{ "error": "Appliance '<id>' not found." }`. Omit it to get all three. |
-| `scenario` | `healthy`, `degraded`, `down` | One-request override that forces every (or the filtered) appliance into that state. See the scenario table. Unknown value → `400` with `{ "error": "..." }`. Does not persist into later requests. |
+| `scenario` | `healthy`, `degraded`, `down` | One-request override that forces every (or the filtered) appliance into that state. See the scenario table. Unknown value → `400` with `{ "error": "..." }`. Wins over the persisted control-page override for that request only; does not persist into later requests. |
 
 ### Appliances (fixed personalities)
 
@@ -116,7 +118,7 @@ Full service names/versions and model/serial/location metadata are fixed per app
 | `degraded` | `online` | second service `degraded`, others `running` | 60–85 / 66–84 / 60–75 / 55–68 |
 | `down` | `offline` | all `down` | 85–98 / 88–97 / 88–96 / 70–82 |
 
-`scenario` is accepted by all three endpoints (it is validated everywhere), but it only changes the `critical` payload. Overrides are applied per request and never modify an appliance's stored personality.
+`scenario` is accepted by all three endpoints (it is validated everywhere), but it only changes the `critical` payload. Request overrides are applied for that request only and never modify an appliance's stored personality or any persisted override set from the hidden control page (see below).
 
 ### State, counters and timestamps
 
@@ -127,6 +129,7 @@ Full service names/versions and model/serial/location metadata are fixed per app
   * `activeConnections`, `activeSessions`, `failedLoginAttempts` and `averageSessionDurationSeconds` are gauges: they drift within personality ranges.
 * `securityEvents` is a rolling buffer of the **20 most recent** events per appliance, newest first (`occurredAt` descending). Fewer than 20 are returned until enough events have occurred. Items are never dropped except by the 20-item cap.
 * All timestamps are UTC ISO-8601 with a `Z` suffix. `services[].lastRestartAt` is fixed for the life of the process; `uptimeSeconds` increases in real time from a simulated boot time.
+* Testers can persistently override personalities, single services, CPU/memory levels and inject security events from the hidden control page (below). Those overrides live in the same in-memory state and are cleared by its **Reset all** button.
 
 ### CORS
 
@@ -259,6 +262,41 @@ The three endpoints are decorated with `[EnableCors("Nightwatcher")]` (allow any
 ]
 ```
 
+### Hidden tester control page (`/nw-control-9f3a7c`)
+
+A single static HTML page (vanilla JS, no external assets) for driving the mock state while testing. It is **not linked** from the mocker UI, its scripts, or Swagger — the path is documented only here. There is no auth; it only controls mock data.
+
+- **Page:** `GET /nw-control-9f3a7c`
+- **Control API:** everything lives under that same hidden base path.
+
+Changes made here are **persistent** (not per-request): they apply to the next poll of the mock endpoints and stay until changed again or reset.
+
+| Control | What it does |
+| --- | --- |
+| Appliance state | `Default` restores the appliance's built-in personality; `Healthy` / `Degraded` / `Down` pins that scenario for the appliance on every subsequent poll. |
+| Services | `Force down` / `Force up` pins a single service; `Auto` clears the pin so it follows the appliance state again. |
+| CPU / memory level | Pins CPU and/or memory to a chosen percentage (0–100); `Clear pins` returns both to automatic generation. Leaving one field blank keeps (or clears) only the other metric's pin. |
+| Inject security event | Adds an event with the chosen severity (`low`, `medium`, `high`) to the appliance's rolling buffer; the next `medium` poll returns it, and it stays until pushed out by 20 newer events or reset. |
+| Reset all | Restores every appliance to its startup defaults: built-in personality, initial metrics and counters, empty event buffer, and clears all scenario, service, CPU/memory and injected-event state. |
+
+**Override precedence** (highest first): forced single-service override → `?scenario=` request parameter → persisted appliance scenario override → built-in personality. CPU/memory pins replace the generated values regardless of scenario. `?applianceId=` filtering works unchanged alongside overrides.
+
+**Live JSON preview:** the page calls the real mock endpoint and pretty-prints the exact current response. Choose `critical` / `medium` / `normal` and all appliances or a single one; the full URL being previewed (`origin + /api/mock/nightwatcher/<category>[?applianceId=...]`) is shown above the JSON with its own **Copy URL** button. The preview auto-refreshes every 3 seconds while the tab is visible (can be toggled off), and also has **Refresh now** and **Copy JSON** buttons. Previewing counts as a real poll: `medium`/`normal` previews advance counters and `critical` previews move resource values, exactly as Nightwatcher's polling would.
+
+Control API reference (JSON in, JSON out; all paths below are prefixed with `/nw-control-9f3a7c`):
+
+| Method & path | Body | Effect |
+| --- | --- | --- |
+| `GET /nw-control-9f3a7c` | — | The control page (`text/html`). |
+| `GET /nw-control-9f3a7c/api/state` | — | Current state: `{ "appliances": [...], "generatedAt": "..." }`. |
+| `POST /nw-control-9f3a7c/api/appliances/{applianceId}/scenario` | `{ "scenario": "healthy" \| "degraded" \| "down" \| "default" }` | Sets or clears the persisted scenario override. |
+| `POST /nw-control-9f3a7c/api/appliances/{applianceId}/services/{serviceName}/override` | `{ "status": "down" \| "running" \| "default" }` | Forces a service down/up, or clears the override (`default`). |
+| `POST /nw-control-9f3a7c/api/appliances/{applianceId}/resources` | `{ "cpuPercent": number \| null, "memoryPercent": number \| null }` | Pins CPU/memory (0–100); `null` clears that pin. |
+| `POST /nw-control-9f3a7c/api/appliances/{applianceId}/events` | `{ "severity": "low" \| "medium" \| "high" }` | Injects a security event into the appliance's buffer. |
+| `POST /nw-control-9f3a7c/api/reset` | `{}` | Resets every appliance to defaults. |
+
+Mutation endpoints and `/api/state` return the updated snapshot (`appliances[]` + `generatedAt`); the event endpoint additionally returns `injectedEvent`. Errors match the mock endpoints: unknown appliance or service → `404 { "error": "..." }`, invalid scenario/status/severity/percentage → `400 { "error": "..." }`.
+
 ### Removing this mock
 
-Delete `MochApi/Nightwatcher/` and `MochApi.Tests/`, revert the `Program.cs` changes (singleton registration, `"Nightwatcher"` CORS policy, `public partial class Program`), the `MochApi.slnx` entry and this README section. Nothing else in the app depends on it.
+Delete `MochApi/Nightwatcher/` (including `ControlPage.html`) and `MochApi.Tests/`, revert the `Program.cs` changes (singleton registration, `"Nightwatcher"` CORS policy, `public partial class Program`), the `ControlPage.html` content item in `MochApi.csproj`, the `MochApi.slnx` entry and this README section. Nothing else in the app depends on it.

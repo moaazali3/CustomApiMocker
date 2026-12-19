@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Nightwatcher Mock Control</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: rgba(255, 255, 255, 0.06);
+    --panel-strong: rgba(255, 255, 255, 0.10);
+    --border: rgba(255, 255, 255, 0.12);
+    --text: #eef2ff;
+    --muted: #9aa4c2;
+    --accent: #6ea8fe;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --blue: #93c5fd;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(900px 500px at 10% -10%, rgba(110, 168, 254, 0.28), transparent 60%),
+      radial-gradient(800px 500px at 110% 10%, rgba(52, 211, 153, 0.16), transparent 60%),
+      var(--bg);
+  }
+
+  .page { max-width: 1280px; margin: 0 auto; padding: 28px 20px 48px; }
+
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 22px;
+  }
+
+  h1 { margin: 0 0 6px; font-size: 1.6rem; letter-spacing: 0.02em; }
+  h2 { margin: 0; font-size: 1.05rem; }
+  h3 { margin: 0; font-size: 1.02rem; }
+  .subtitle { margin: 0; color: var(--muted); font-size: 0.9rem; max-width: 70ch; }
+
+  .topbar-actions { display: flex; align-items: center; gap: 12px; }
+
+  .toast {
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    font-size: 0.85rem;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(52, 211, 153, 0.16);
+    border: 1px solid rgba(52, 211, 153, 0.4);
+    color: #a7f3d0;
+    max-width: 46ch;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.error { background: rgba(248, 113, 113, 0.16); border-color: rgba(248, 113, 113, 0.45); color: #fecaca; }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  }
+
+  .appliance-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+    gap: 18px;
+    margin-bottom: 20px;
+  }
+
+  .appliance { display: flex; flex-direction: column; gap: 14px; }
+
+  .card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .ids { margin-top: 4px; font-size: 0.82rem; color: var(--muted); }
+  .ids code {
+    background: rgba(255, 255, 255, 0.08);
+    padding: 1px 6px;
+    border-radius: 6px;
+    color: var(--text);
+  }
+
+  .control-block {
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    padding-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .block-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .hint { font-size: 0.76rem; color: var(--muted); text-transform: none; letter-spacing: 0; }
+
+  .button-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .inline-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+  .inline-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--muted); }
+
+  button, select, input {
+    font: inherit;
+    color: var(--text);
+  }
+
+  .btn {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--panel-strong);
+    border-radius: 10px;
+    padding: 8px 14px;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+  }
+  .btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.28); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn.small { padding: 6px 10px; font-size: 0.84rem; border-radius: 9px; }
+  .btn.tiny { padding: 4px 8px; font-size: 0.76rem; border-radius: 8px; }
+  .btn.active { background: rgba(110, 168, 254, 0.28); border-color: rgba(110, 168, 254, 0.75); color: #fff; }
+  .btn.danger { background: rgba(248, 113, 113, 0.16); border-color: rgba(248, 113, 113, 0.45); color: #fecaca; }
+  .btn.danger:hover { background: rgba(248, 113, 113, 0.3); }
+  .btn.ghost { background: transparent; }
+
+  select, input[type="number"] {
+    background: rgba(9, 13, 28, 0.7);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 6px 8px;
+    min-width: 0;
+  }
+  input[type="number"] { width: 92px; }
+  select:focus, input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  .service-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  .service-info { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .service-name { font-weight: 600; font-size: 0.88rem; }
+  .service-version { color: var(--muted); font-size: 0.78rem; }
+  .service-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+
+  .badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .status-running, .status-healthy, .status-online { background: rgba(52, 211, 153, 0.16); color: #a7f3d0; border-color: rgba(52, 211, 153, 0.4); }
+  .status-degraded, .status-medium { background: rgba(251, 191, 36, 0.16); color: #fde68a; border-color: rgba(251, 191, 36, 0.4); }
+  .status-down, .status-critical, .status-offline, .status-high { background: rgba(248, 113, 113, 0.16); color: #fecaca; border-color: rgba(248, 113, 113, 0.42); }
+  .status-low { background: rgba(147, 197, 253, 0.16); color: #bfdbfe; border-color: rgba(147, 197, 253, 0.4); }
+  .badge.forced { background: rgba(110, 168, 254, 0.18); color: #cfe0ff; border-color: rgba(110, 168, 254, 0.5); }
+
+  /* ---------- live preview ---------- */
+
+  .preview { display: flex; flex-direction: column; gap: 12px; }
+
+  .preview-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .check { display: inline-flex; align-items: center; gap: 8px; font-size: 0.86rem; color: var(--muted); cursor: pointer; }
+  .check input { accent-color: var(--accent); width: 16px; height: 16px; }
+
+  .preview-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .preview-controls label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--muted); }
+  .preview-controls select { min-width: 140px; padding: 7px 10px; }
+  .meta { margin-left: auto; font-size: 0.8rem; color: var(--muted); align-self: center; }
+
+  .url-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(9, 13, 28, 0.7);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+  }
+  .url-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; color: var(--green); }
+  #previewUrl {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    white-space: nowrap;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 0.84rem;
+    color: #dbeafe;
+    user-select: all;
+  }
+
+  pre.json {
+    margin: 0;
+    padding: 14px;
+    min-height: 220px;
+    max-height: 520px;
+    overflow: auto;
+    background: rgba(4, 8, 20, 0.82);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    color: #d7e3ff;
+    tab-size: 2;
+  }
+
+  .empty { color: var(--muted); padding: 18px; text-align: center; font-size: 0.88rem; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="topbar">
+    <div>
+      <h1>Nightwatcher Mock Control</h1>
+      <p class="subtitle">
+        Tester controls for the hidden Gateman mock. Overrides persist until changed again or reset,
+        and show up on the next poll of the mock endpoints. Previewing the endpoints directly counts as a poll.
+      </p>
+    </div>
+    <div class="topbar-actions">
+      <span id="toast" class="toast" role="status" aria-live="polite"></span>
+      <button id="resetAllBtn" class="btn danger" type="button">Reset all</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="appliances" class="appliance-grid" aria-label="Appliances">
+      <div class="panel empty">Loading appliances…</div>
+    </section>
+
+    <section class="panel preview" aria-label="Live JSON preview">
+      <div class="preview-head">
+        <h2>Live JSON preview</h2>
+        <label class="check">
+          <input type="checkbox" id="autoRefresh" checked>
+          Auto-refresh every 3 s
+        </label>
+      </div>
+
+      <div class="preview-controls">
+        <label for="previewEndpoint">Endpoint
+          <select id="previewEndpoint">
+            <option value="critical">critical</option>
+            <option value="medium">medium</option>
+            <option value="normal">normal</option>
+          </select>
+        </label>
+        <label for="previewAppliance">Appliance
+          <select id="previewAppliance">
+            <option value="">All appliances</option>
+          </select>
+        </label>
+        <button id="refreshPreviewBtn" class="btn" type="button">Refresh now</button>
+        <button id="copyJsonBtn" class="btn" type="button">Copy JSON</button>
+        <span id="previewMeta" class="meta"></span>
+      </div>
+
+      <div class="url-row">
+        <span class="url-label">GET</span>
+        <code id="previewUrl"></code>
+        <button id="copyUrlBtn" class="btn small" type="button">Copy URL</button>
+      </div>
+
+      <pre id="previewJson" class="json" tabindex="0">Loading…</pre>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var BASE = '/nw-control-9f3a7c';
+  var REFRESH_MS = 3000;
+
+  var appliances = [];
+  var previewText = '';
+  var previewSeq = 0;
+  var toastTimer = null;
+
+  function $(id) { return document.getElementById(id); }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  function toast(message, isError) {
+    var el = $('toast');
+    el.textContent = message;
+    el.classList.toggle('error', !!isError);
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2800);
+  }
+
+  function statusClass(status) {
+    return 'badge status-' + status;
+  }
+
+  async function api(path, options) {
+    var opts = Object.assign({ headers: { 'Content-Type': 'application/json' }, cache: 'no-store' }, options || {});
+    var response = await fetch(BASE + path, opts);
+    var text = await response.text();
+    var body = null;
+    if (text) { try { body = JSON.parse(text); } catch (_) { body = null; } }
+    if (!response.ok) {
+      throw new Error(body && body.error ? body.error : 'Request failed (' + response.status + ')');
+    }
+    return body;
+  }
+
+  // ------------------------------------------------------------------ state rendering
+
+  function applySnapshot(snapshot) {
+    if (!snapshot || !snapshot.appliances) return;
+    appliances = snapshot.appliances;
+    syncApplianceOptions();
+    renderAppliances();
+  }
+
+  function syncApplianceOptions() {
+    var select = $('previewAppliance');
+    var current = select.value;
+    var options = ['<option value="">All appliances</option>'];
+    appliances.forEach(function (a) {
+      var label = a.applianceId + ' · ' + a.name;
+      options.push('<option value="' + escapeHtml(a.applianceId) + '">' + escapeHtml(label) + '</option>');
+    });
+    select.innerHTML = options.join('');
+    if (Array.prototype.some.call(select.options, function (o) { return o.value === current; })) {
+      select.value = current;
+    }
+  }
+
+  function renderAppliances() {
+    var host = $('appliances');
+    host.innerHTML = '';
+    appliances.forEach(function (appliance) {
+      host.appendChild(renderCard(appliance));
+    });
+  }
+
+  function renderCard(a) {
+    var card = document.createElement('article');
+    card.className = 'panel appliance';
+    card.dataset.appliance = a.applianceId;
+
+    var scenarioButtons = ['default', 'healthy', 'degraded', 'down'].map(function (option) {
+      var active = option === 'default' ? a.scenarioOverride === null : a.scenarioOverride === option;
+      var label = option === 'default'
+        ? 'Default (' + a.defaultPersonality + ')'
+        : option.charAt(0).toUpperCase() + option.slice(1);
+      return '<button type="button" class="btn small scenario-btn' + (active ? ' active' : '') + '"' +
+        ' data-action="scenario" data-value="' + option + '" aria-pressed="' + active + '">' + escapeHtml(label) + '</button>';
+    }).join('');
+
+    var serviceRows = a.services.map(function (s) {
+      var forced = s.overrideStatus !== null && s.overrideStatus !== undefined;
+      return '<div class="service-row">' +
+        '<div class="service-info">' +
+          '<span class="service-name">' + escapeHtml(s.name) + '</span>' +
+          '<span class="service-version">v' + escapeHtml(s.version) + '</span>' +
+          '<span class="' + statusClass(s.effectiveStatus) + '">' + escapeHtml(s.effectiveStatus) + '</span>' +
+          (forced ? '<span class="badge forced">forced ' + escapeHtml(s.overrideStatus) + '</span>' : '') +
+        '</div>' +
+        '<div class="service-actions">' +
+          '<button type="button" class="btn tiny' + (s.overrideStatus === 'down' ? ' active' : '') + '" data-action="service" data-service="' + escapeHtml(s.name) + '" data-status="down">Force down</button>' +
+          '<button type="button" class="btn tiny' + (s.overrideStatus === 'running' ? ' active' : '') + '" data-action="service" data-service="' + escapeHtml(s.name) + '" data-status="running">Force up</button>' +
+          '<button type="button" class="btn tiny' + (!forced ? ' active' : '') + '" data-action="service" data-service="' + escapeHtml(s.name) + '" data-status="default">Auto</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    var cpuPinned = a.cpuOverride !== null && a.cpuOverride !== undefined;
+    var memPinned = a.memoryOverride !== null && a.memoryOverride !== undefined;
+    var cpuPlaceholder = cpuPinned ? String(a.cpuOverride) : a.currentCpu.toFixed(1);
+    var memPlaceholder = memPinned ? String(a.memoryOverride) : a.currentMemory.toFixed(1);
+    var pinnedNote = (cpuPinned ? ' (CPU pinned)' : '') + (memPinned ? ' (memory pinned)' : '');
+
+    card.innerHTML =
+      '<div class="card-head">' +
+        '<div>' +
+          '<h3>' + escapeHtml(a.name) + '</h3>' +
+          '<div class="ids"><code>' + escapeHtml(a.applianceId) + '</code> · default personality: ' + escapeHtml(a.defaultPersonality) + '</div>' +
+        '</div>' +
+        '<span class="' + statusClass(a.effectiveState) + '">' + escapeHtml(a.effectiveState) + '</span>' +
+      '</div>' +
+
+      '<div class="control-block">' +
+        '<div class="block-label">Appliance state <span class="hint">persisted until changed or reset</span></div>' +
+        '<div class="button-row">' + scenarioButtons + '</div>' +
+      '</div>' +
+
+      '<div class="control-block">' +
+        '<div class="block-label">Services <span class="hint">force down / up overrides the state above</span></div>' +
+        serviceRows +
+      '</div>' +
+
+      '<div class="control-block">' +
+        '<div class="block-label">CPU / memory level (%) <span class="hint">blank = automatic</span></div>' +
+        '<div class="inline-form">' +
+          '<label>CPU <input type="number" data-role="cpu" min="0" max="100" step="0.1" placeholder="' + escapeHtml(cpuPlaceholder) + '"></label>' +
+          '<label>Memory <input type="number" data-role="memory" min="0" max="100" step="0.1" placeholder="' + escapeHtml(memPlaceholder) + '"></label>' +
+          '<button type="button" class="btn small" data-action="set-resources">Set levels</button>' +
+          '<button type="button" class="btn small ghost" data-action="clear-resources"' + (!cpuPinned && !memPinned ? ' disabled' : '') + '>Clear pins</button>' +
+        '</div>' +
+        '<div class="hint">Current: CPU ' + a.currentCpu.toFixed(1) + '% · Memory ' + a.currentMemory.toFixed(1) + '%' + escapeHtml(pinnedNote) + '</div>' +
+      '</div>' +
+
+      '<div class="control-block">' +
+        '<div class="block-label">Inject security event <span class="hint">' + a.securityEventCount + '/20 buffered</span></div>' +
+        '<div class="inline-form">' +
+          '<label>Severity' +
+            '<select data-role="severity">' +
+              '<option value="low">low</option>' +
+              '<option value="medium" selected>medium</option>' +
+              '<option value="high">high</option>' +
+            '</select>' +
+          '</label>' +
+          '<button type="button" class="btn small" data-action="inject">Inject event</button>' +
+        '</div>' +
+      '</div>';
+
+    return card;
+  }
+
+  function findCard(el) { return el.closest('.appliance'); }
+
+  $('appliances').addEventListener('click', async function (event) {
+    var button = event.target.closest('button[data-action]');
+    if (!button) return;
+
+    var card = findCard(button);
+    if (!card) return;
+    var applianceId = card.dataset.appliance;
+    var idPart = encodeURIComponent(applianceId);
+    var action = button.dataset.action;
+
+    try {
+      var snapshot;
+
+      if (action === 'scenario') {
+        snapshot = await api('/api/appliances/' + idPart + '/scenario', {
+          method: 'POST',
+          body: JSON.stringify({ scenario: button.dataset.value })
+        });
+        toast(applianceId + ': scenario set to ' + button.dataset.value);
+      } else if (action === 'service') {
+        snapshot = await api('/api/appliances/' + idPart + '/services/' + encodeURIComponent(button.dataset.service) + '/override', {
+          method: 'POST',
+          body: JSON.stringify({ status: button.dataset.status })
+        });
+        toast(applianceId + ': ' + button.dataset.service + ' → ' + button.dataset.status);
+      } else if (action === 'set-resources') {
+        var cpuRaw = card.querySelector('[data-role="cpu"]').value.trim();
+        var memRaw = card.querySelector('[data-role="memory"]').value.trim();
+        if (cpuRaw === '' && memRaw === '') {
+          toast('Enter a CPU or memory level first.', true);
+          return;
+        }
+        var cpu = cpuRaw === '' ? null : Number(cpuRaw);
+        var mem = memRaw === '' ? null : Number(memRaw);
+        if ((cpu !== null && !isFinite(cpu)) || (mem !== null && !isFinite(mem))) {
+          toast('CPU and memory must be numbers between 0 and 100.', true);
+          return;
+        }
+        snapshot = await api('/api/appliances/' + idPart + '/resources', {
+          method: 'POST',
+          body: JSON.stringify({ cpuPercent: cpu, memoryPercent: mem })
+        });
+        toast(applianceId + ': resource levels pinned');
+      } else if (action === 'clear-resources') {
+        snapshot = await api('/api/appliances/' + idPart + '/resources', {
+          method: 'POST',
+          body: JSON.stringify({ cpuPercent: null, memoryPercent: null })
+        });
+        toast(applianceId + ': resource pins cleared');
+      } else if (action === 'inject') {
+        var severity = card.querySelector('[data-role="severity"]').value;
+        snapshot = await api('/api/appliances/' + idPart + '/events', {
+          method: 'POST',
+          body: JSON.stringify({ severity: severity })
+        });
+        toast(applianceId + ': injected ' + severity + ' security event');
+      } else {
+        return;
+      }
+
+      applySnapshot(snapshot);
+      refreshPreview('manual');
+    } catch (err) {
+      toast(err.message || String(err), true);
+    }
+  });
+
+  $('resetAllBtn').addEventListener('click', async function () {
+    try {
+      var snapshot = await api('/api/reset', { method: 'POST', body: '{}' });
+      applySnapshot(snapshot);
+      refreshPreview('manual');
+      toast('All appliances reset to defaults');
+    } catch (err) {
+      toast(err.message || String(err), true);
+    }
+  });
+
+  // ------------------------------------------------------------------ live JSON preview
+
+  function previewUrl() {
+    var endpoint = $('previewEndpoint').value;
+    var applianceId = $('previewAppliance').value;
+    return location.origin + '/api/mock/nightwatcher/' + endpoint +
+      (applianceId ? '?applianceId=' + encodeURIComponent(applianceId) : '');
+  }
+
+  async function refreshPreview(kind) {
+    var url = previewUrl();
+    $('previewUrl').textContent = url;
+
+    var seq = ++previewSeq;
+    if (kind === 'manual') $('previewMeta').textContent = 'Refreshing…';
+
+    try {
+      var response = await fetch(url, { cache: 'no-store', headers: { 'Accept': 'application/json' } });
+      var text = await response.text();
+      if (seq !== previewSeq) return; // a newer preview request already won
+
+      var pretty = text;
+      try { pretty = JSON.stringify(JSON.parse(text), null, 2); } catch (_) { /* not JSON: show raw */ }
+
+      previewText = pretty;
+      $('previewJson').textContent = pretty;
+      $('previewMeta').textContent = response.status + ' · ' +
+        new Date().toLocaleTimeString() + (kind === 'auto' ? ' · auto' : ' · manual');
+    } catch (err) {
+      if (seq !== previewSeq) return;
+      $('previewMeta').textContent = 'Request failed';
+      $('previewJson').textContent = 'Preview failed: ' + (err.message || String(err));
+    }
+  }
+
+  async function copyText(text, okMessage, failMessage) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        toast(okMessage);
+        return;
+      }
+    } catch (_) { /* fall through to legacy path */ }
+
+    try {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.top = '-1000px';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      var ok = document.execCommand('copy');
+      area.remove();
+      if (!ok) throw new Error('copy command rejected');
+      toast(okMessage);
+    } catch (err) {
+      toast(failMessage + ': ' + (err.message || String(err)), true);
+    }
+  }
+
+  $('copyJsonBtn').addEventListener('click', function () {
+    if (!previewText) { toast('Nothing to copy yet.', true); return; }
+    copyText(previewText, 'JSON copied to clipboard', 'Copy failed');
+  });
+
+  $('copyUrlBtn').addEventListener('click', function () {
+    copyText($('previewUrl').textContent, 'URL copied to clipboard', 'Copy failed');
+  });
+
+  $('refreshPreviewBtn').addEventListener('click', function () {
+    refreshPreview('manual');
+  });
+
+  $('previewEndpoint').addEventListener('change', function () {
+    refreshPreview('manual');
+  });
+
+  $('previewAppliance').addEventListener('change', function () {
+    refreshPreview('manual');
+  });
+
+  $('previewJson').addEventListener('click', function () {
+    // Convenience: click the JSON block to select it all for manual copying.
+    var selection = window.getSelection();
+    if (!selection) return;
+    var range = document.createRange();
+    range.selectNodeContents($('previewJson'));
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+
+  setInterval(function () {
+    if (!$('autoRefresh').checked) return;
+    if (document.hidden) return;
+    refreshPreview('auto');
+  }, REFRESH_MS);
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && $('autoRefresh').checked) refreshPreview('auto');
+  });
+
+  // ------------------------------------------------------------------ start
+
+  (async function init() {
+    $('previewUrl').textContent = previewUrl();
+    try {
+      var snapshot = await api('/api/state');
+      applySnapshot(snapshot);
+    } catch (err) {
+      $('appliances').innerHTML = '<div class="panel empty">Failed to load state: ' + escapeHtml(err.message || String(err)) + '</div>';
+      toast(err.message || String(err), true);
+    }
+    refreshPreview('manual');
+  })();
+})();
+</script>
+</body>
+</html>

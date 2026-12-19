@@ -33,6 +33,17 @@ public static class EventSeverities
     public const string High = "high";
 }
 
+/// <summary>
+/// Route constants for the hidden Nightwatcher tester control surface.
+/// The base path is intentionally unguessable and is only documented in the README mock section.
+/// </summary>
+public static class NightwatcherControlRoutes
+{
+    public const string Base = "nw-control-9f3a7c";
+
+    public const string PageRelativePath = "Nightwatcher/ControlPage.html";
+}
+
 /// <summary>Optional per-request state override selected with <c>?scenario=</c>.</summary>
 public enum MockScenario
 {
@@ -117,3 +128,33 @@ public sealed record SessionStats(
     long TotalSessionsToday,
     double AverageSessionDurationSeconds,
     int FailedLoginAttempts);
+
+// ----- hidden tester control page (base path is declared in NightwatcherControlRoutes) -----
+
+public sealed record ServiceControlState(
+    string Name,
+    string Version,
+    string DefaultStatus,
+    string EffectiveStatus,
+    string? OverrideStatus);
+
+public sealed record ApplianceControlState(
+    string ApplianceId,
+    string Name,
+    string DefaultPersonality,
+    string? ScenarioOverride,
+    string EffectiveState,
+    IReadOnlyList<ServiceControlState> Services,
+    double? CpuOverride,
+    double? MemoryOverride,
+    double CurrentCpu,
+    double CurrentMemory,
+    int SecurityEventCount);
+
+public sealed record ScenarioRequest(string? Scenario);
+
+public sealed record ServiceOverrideRequest(string? Status);
+
+public sealed record ResourceOverrideRequest(double? CpuPercent, double? MemoryPercent);
+
+public sealed record InjectEventRequest(string? Severity);

@@ -47,38 +47,57 @@ public sealed class GatemanMockService
             foreach (var state in targets)
             {
                 var profile = state.Profile;
-                ResourceSnapshot resources;
 
-                if (scenario == MockScenario.None)
+                // Per-request scenario wins for that request; otherwise the persisted control override
+                // applies; otherwise the appliance keeps its built-in personality.
+                var effectiveScenario = scenario != MockScenario.None
+                    ? scenario
+                    : state.ScenarioOverride ?? MockScenario.None;
+
+                double cpu;
+                double memory;
+                double disk;
+                double temperature;
+
+                if (effectiveScenario == MockScenario.None)
                 {
                     state.Cpu = NextCpu(state);
                     state.Memory = NextMetric(state.Memory, profile.Resources.Memory, profile.MemoryStep);
                     state.Disk = NextMetric(state.Disk, profile.Resources.Disk, profile.DiskStep);
                     state.Temperature = NextMetric(state.Temperature, profile.Resources.Temperature, profile.TemperatureStep);
 
-                    resources = new ResourceSnapshot(
-                        state.Cpu,
-                        state.Memory,
-                        state.Disk,
-                        state.Temperature,
-                        UptimeSeconds(state, now));
+                    cpu = state.Cpu;
+                    memory = state.Memory;
+                    disk = state.Disk;
+                    temperature = state.Temperature;
                 }
                 else
                 {
-                    var ranges = ScenarioResources(scenario);
-                    resources = new ResourceSnapshot(
-                        SampleRange(ranges.Cpu),
-                        SampleRange(ranges.Memory),
-                        SampleRange(ranges.Disk),
-                        SampleRange(ranges.Temperature),
-                        UptimeSeconds(state, now));
+                    var ranges = ScenarioResources(effectiveScenario);
+                    cpu = SampleRange(ranges.Cpu);
+                    memory = SampleRange(ranges.Memory);
+                    disk = SampleRange(ranges.Disk);
+                    temperature = SampleRange(ranges.Temperature);
                 }
 
-                var applianceStatus = scenario == MockScenario.Down
+                // Tester-pinned levels from the control page override generated CPU / memory.
+                if (state.CpuOverride is { } forcedCpu)
+                {
+                    cpu = forcedCpu;
+                }
+
+                if (state.MemoryOverride is { } forcedMemory)
+                {
+                    memory = forcedMemory;
+                }
+
+                var resources = new ResourceSnapshot(cpu, memory, disk, temperature, UptimeSeconds(state, now));
+
+                var applianceStatus = effectiveScenario == MockScenario.Down
                     ? ApplianceStatuses.Offline
                     : ApplianceStatuses.Online;
 
-                var lastSeenAt = scenario == MockScenario.Down
+                var lastSeenAt = effectiveScenario == MockScenario.Down
                     ? now.AddMinutes(-_random.Next(8, 25))
                     : now.AddSeconds(-_random.Next(1, 10));
 
@@ -86,9 +105,18 @@ public sealed class GatemanMockService
                 for (var i = 0; i < profile.Services.Length; i++)
                 {
                     var seed = profile.Services[i];
+                    var status = ResolveServiceStatus(seed.BaseStatus, i, effectiveScenario);
+
+                    // Explicit per-service override is the most specific instruction, so it wins
+                    // over both the personality and any scenario override.
+                    if (state.ServiceOverrides.TryGetValue(seed.Name, out var forcedStatus))
+                    {
+                        status = forcedStatus;
+                    }
+
                     services.Add(new ServiceInfo(
                         seed.Name,
-                        ResolveServiceStatus(seed.BaseStatus, i, scenario),
+                        status,
                         seed.Version,
                         state.LastRestartAt[i]));
                 }
@@ -214,6 +242,167 @@ public sealed class GatemanMockService
         }
     }
 
+    // ------------------------------------------------------------------ control (hidden tester page)
+
+    public IReadOnlyList<ApplianceControlState> GetControlState()
+    {
+        lock (_gate)
+        {
+            return _appliances.Select(BuildControlState).ToArray();
+        }
+    }
+
+    /// <summary>Sets (or clears with <c>null</c>) the persisted appliance-wide scenario override.</summary>
+    public bool SetScenarioOverride(string applianceId, MockScenario? scenario)
+    {
+        lock (_gate)
+        {
+            var state = FindAppliance(applianceId);
+            if (state is null)
+            {
+                return false;
+            }
+
+            state.ScenarioOverride = scenario;
+            return true;
+        }
+    }
+
+    /// <summary>Forces one service to <c>running</c>/<c>down</c>, or clears the override when <paramref name="status"/> is null.</summary>
+    public bool SetServiceOverride(string applianceId, string serviceName, string? status)
+    {
+        lock (_gate)
+        {
+            var state = FindAppliance(applianceId);
+            if (state is null)
+            {
+                return false;
+            }
+
+            var seed = state.Profile.Services.FirstOrDefault(s =>
+                string.Equals(s.Name, serviceName, StringComparison.OrdinalIgnoreCase));
+            if (seed is null)
+            {
+                return false;
+            }
+
+            if (status is null)
+            {
+                state.ServiceOverrides.Remove(seed.Name);
+            }
+            else
+            {
+                state.ServiceOverrides[seed.Name] = status;
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>Pins CPU and/or memory to a fixed percentage (null clears that pin).</summary>
+    public bool SetResourceOverrides(string applianceId, double? cpuPercent, double? memoryPercent)
+    {
+        lock (_gate)
+        {
+            var state = FindAppliance(applianceId);
+            if (state is null)
+            {
+                return false;
+            }
+
+            state.CpuOverride = cpuPercent;
+            state.MemoryOverride = memoryPercent;
+            return true;
+        }
+    }
+
+    /// <summary>Injects a security event at the head of the appliance's event buffer so the next medium poll returns it first.</summary>
+    public SecurityEvent? InjectSecurityEvent(string applianceId, string severity)
+    {
+        lock (_gate)
+        {
+            var state = FindAppliance(applianceId);
+            if (state is null)
+            {
+                return null;
+            }
+
+            var now = DateTime.UtcNow;
+            var earliestAllowed = state.LastEventAt.AddMilliseconds(1);
+            var occurredAt = now > earliestAllowed ? now : earliestAllowed;
+
+            var evt = CreateEvent(severity, occurredAt);
+            state.SecurityEvents.Insert(0, evt);
+            state.LastEventAt = occurredAt;
+            TrimSecurityEvents(state);
+            return evt;
+        }
+    }
+
+    /// <summary>Restores every appliance to its startup defaults: personality, metrics, counters and empty event buffer.</summary>
+    public void ResetAll()
+    {
+        lock (_gate)
+        {
+            var now = DateTime.UtcNow;
+            for (var i = 0; i < _appliances.Count; i++)
+            {
+                _appliances[i] = new ApplianceState(_appliances[i].Profile, now);
+            }
+        }
+    }
+
+    private ApplianceState? FindAppliance(string applianceId)
+    {
+        return _appliances.FirstOrDefault(a =>
+            string.Equals(a.Profile.Id, applianceId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static ApplianceControlState BuildControlState(ApplianceState state)
+    {
+        var profile = state.Profile;
+        var scenario = state.ScenarioOverride ?? MockScenario.None;
+
+        var services = new List<ServiceControlState>(profile.Services.Length);
+        for (var i = 0; i < profile.Services.Length; i++)
+        {
+            var seed = profile.Services[i];
+            var baseStatus = ResolveServiceStatus(seed.BaseStatus, i, scenario);
+            var hasOverride = state.ServiceOverrides.TryGetValue(seed.Name, out var forcedStatus);
+
+            services.Add(new ServiceControlState(
+                seed.Name,
+                seed.Version,
+                seed.BaseStatus,
+                hasOverride ? forcedStatus! : baseStatus,
+                hasOverride ? forcedStatus : null));
+        }
+
+        return new ApplianceControlState(
+            profile.Id,
+            profile.Name,
+            profile.DefaultPersonality,
+            ScenarioName(state.ScenarioOverride),
+            state.ScenarioOverride is { } active ? ScenarioName(active)! : profile.DefaultPersonality,
+            services,
+            state.CpuOverride,
+            state.MemoryOverride,
+            state.CpuOverride ?? state.Cpu,
+            state.MemoryOverride ?? state.Memory,
+            state.SecurityEvents.Count);
+    }
+
+    private static string? ScenarioName(MockScenario? scenario)
+    {
+        return scenario switch
+        {
+            MockScenario.Healthy => "healthy",
+            MockScenario.Degraded => "degraded",
+            MockScenario.Down => "down",
+            _ => null,
+        };
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private List<ApplianceState>? ResolveTargets(string? applianceId)
@@ -335,40 +524,49 @@ public sealed class GatemanMockService
         {
             var roll = _random.NextDouble();
             string severity;
-            (string Type, string Message)[] pool;
 
             if (roll < profile.LowWeight)
             {
                 severity = EventSeverities.Low;
-                pool = LowEvents;
             }
             else if (roll < profile.LowWeight + profile.MediumWeight)
             {
                 severity = EventSeverities.Medium;
-                pool = MediumEvents;
             }
             else
             {
                 severity = EventSeverities.High;
-                pool = HighEvents;
             }
 
-            var template = pool[_random.Next(pool.Length)];
             var occurredAt = newest.AddMilliseconds(-(count - 1 - i));
-
-            var evt = new SecurityEvent(
-                Guid.NewGuid().ToString("N"),
-                template.Type,
-                severity,
-                template.Message,
-                NextSourceIp(),
-                occurredAt);
-
-            state.SecurityEvents.Insert(0, evt);
+            state.SecurityEvents.Insert(0, CreateEvent(severity, occurredAt));
         }
 
         state.LastEventAt = newest;
+        TrimSecurityEvents(state);
+    }
 
+    private SecurityEvent CreateEvent(string severity, DateTime occurredAt)
+    {
+        var pool = severity switch
+        {
+            EventSeverities.Low => LowEvents,
+            EventSeverities.Medium => MediumEvents,
+            _ => HighEvents,
+        };
+
+        var template = pool[_random.Next(pool.Length)];
+        return new SecurityEvent(
+            Guid.NewGuid().ToString("N"),
+            template.Type,
+            severity,
+            template.Message,
+            NextSourceIp(),
+            occurredAt);
+    }
+
+    private static void TrimSecurityEvents(ApplianceState state)
+    {
         if (state.SecurityEvents.Count > MaxSecurityEvents)
         {
             state.SecurityEvents.RemoveRange(MaxSecurityEvents, state.SecurityEvents.Count - MaxSecurityEvents);
@@ -408,6 +606,7 @@ public sealed class GatemanMockService
     {
         public required string Id { get; init; }
         public required string Name { get; init; }
+        public required string DefaultPersonality { get; init; }
         public required string Model { get; init; }
         public required string SerialNumber { get; init; }
         public required string FirmwareVersion { get; init; }
@@ -464,6 +663,12 @@ public sealed class GatemanMockService
         public DateTime BootTime { get; }
         public DateTime[] LastRestartAt { get; }
 
+        // persistent tester overrides (control page); null / absent = built-in default
+        public MockScenario? ScenarioOverride { get; set; }
+        public Dictionary<string, string> ServiceOverrides { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public double? CpuOverride { get; set; }
+        public double? MemoryOverride { get; set; }
+
         // medium
         public DateTime DayStart { get; set; }
         public long AllowedCount { get; set; }
@@ -519,6 +724,7 @@ public sealed class GatemanMockService
     {
         Id = "appliance-a",
         Name = "North Wing Gateway",
+        DefaultPersonality = "healthy",
         Model = "Gateman Edge GX-100",
         SerialNumber = "GM-AX100-0001",
         FirmwareVersion = "4.2.1",
@@ -556,6 +762,7 @@ public sealed class GatemanMockService
     {
         Id = "appliance-b",
         Name = "East Wing Controller",
+        DefaultPersonality = "degraded",
         Model = "Gateman Edge GX-200",
         SerialNumber = "GM-BX200-0002",
         FirmwareVersion = "4.1.7",
@@ -593,6 +800,7 @@ public sealed class GatemanMockService
     {
         Id = "appliance-c",
         Name = "South Wing Core",
+        DefaultPersonality = "critical",
         Model = "Gateman Core GC-500",
         SerialNumber = "GM-CX500-0003",
         FirmwareVersion = "4.0.9",
